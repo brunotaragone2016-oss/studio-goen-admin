@@ -15,21 +15,24 @@ h1{font-size:clamp(42px,8vw,82px);line-height:.86;letter-spacing:-.07em;text-tra
 .card{background:rgba(255,247,235,.85);border:1px solid var(--line);border-radius:24px;padding:22px;box-shadow:0 18px 45px rgba(17,17,17,.12);margin:18px 0}
 .login{max-width:520px;margin:40px auto}
 label{display:block;font-weight:900;text-transform:uppercase;font-size:12px;letter-spacing:.08em;margin:14px 0 7px}
-input{width:100%;height:44px;border:1px solid var(--line);border-radius:12px;padding:0 12px;font-weight:800;background:white;color:var(--black)}
+input,select{width:100%;height:44px;border:1px solid var(--line);border-radius:12px;padding:0 12px;font-weight:800;background:white;color:var(--black)}
 button{border:none;background:var(--black);color:var(--paper);padding:13px 18px;border-radius:12px;font-weight:950;text-transform:uppercase;cursor:pointer}
 button.secondary{background:transparent;color:var(--black);border:2px solid var(--black)}
 button.green{background:var(--green);color:#07140b}
+button.red{background:var(--red);color:white}
 .row{display:grid;grid-template-columns:1.2fr .8fr .55fr .55fr .4fr;gap:10px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}
 .row:last-child{border-bottom:0}
 .head{font-size:12px;font-weight:950;color:var(--muted);text-transform:uppercase;letter-spacing:.08em}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px}
 .actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}
 .status{margin-top:14px;font-weight:900;color:var(--muted)}
 .hidden{display:none!important}
 .badge{display:inline-flex;align-items:center;padding:8px 12px;border-radius:999px;background:var(--black);color:var(--paper);font-size:12px;font-weight:900;text-transform:uppercase}
 .switch{width:22px;height:22px}
 small{color:var(--muted);font-weight:800}
-@media(max-width:800px){.row{grid-template-columns:1fr}.head{display:none}.grid2{grid-template-columns:1fr}}
+.helper{color:var(--muted);font-weight:800;line-height:1.45;font-size:14px}
+@media(max-width:800px){.row{grid-template-columns:1fr}.head{display:none}.grid2,.grid3{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
@@ -37,7 +40,7 @@ small{color:var(--muted);font-weight:800}
 <header>
 <span class="badge">Panel privado</span>
 <h1>Studio Goen Admin</h1>
-<p class="lead">Editá precios, beneficios y promociones sin tocar código.</p>
+<p class="lead">Editá precios, creá productos, beneficios y promociones sin tocar código.</p>
 </header>
 
 <section class="card login" id="loginCard">
@@ -66,6 +69,49 @@ small{color:var(--muted);font-weight:800}
 </section>
 
 <section class="card">
+<h2>Agregar producto</h2>
+<p class="helper">Usá un ID simple, sin espacios ni acentos. Ejemplo: <b>chombas</b>, <b>camperas</b>, <b>bolsas</b>. Para productos normales, dejá el tipo en “Producto normal”.</p>
+
+<div class="grid3">
+  <div>
+    <label>ID interno</label>
+    <input id="new_id" placeholder="ej: chombas">
+  </div>
+  <div>
+    <label>Nombre visible</label>
+    <input id="new_name" placeholder="ej: Chombas">
+  </div>
+  <div>
+    <label>Tipo</label>
+    <select id="new_type">
+      <option value="normal">Producto normal</option>
+      <option value="stickers">Pack de stickers</option>
+    </select>
+  </div>
+</div>
+
+<div class="grid3">
+  <div>
+    <label>Precio</label>
+    <input id="new_price" type="number" placeholder="ej: 32000">
+  </div>
+  <div>
+    <label>Compra mínima</label>
+    <input id="new_min" type="number" value="1">
+  </div>
+  <div>
+    <label>Paso / incremento</label>
+    <input id="new_step" type="number" value="1">
+  </div>
+</div>
+
+<div class="actions">
+  <button class="green" onclick="addProduct()">Agregar producto</button>
+</div>
+<div class="status" id="addStatus"></div>
+</section>
+
+<section class="card">
 <h2>Beneficios por compra</h2>
 <div class="row head"><div>Beneficio</div><div>Monto mínimo</div><div>Regalo</div><div></div><div>Activo</div></div>
 <div id="benefits"></div>
@@ -91,6 +137,16 @@ const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 let productsData = [];
 let benefitsData = [];
 let promosData = [];
+
+function cleanId(value){
+  return String(value || "")
+    .trim()
+    .toLowerCase()
+    .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9_]/g, "_")
+    .replace(/_+/g, "_")
+    .replace(/^_|_$/g, "");
+}
 
 function moneyNumber(value){
   return parseInt(String(value || "0").replace(/[^0-9]/g,""),10) || 0;
@@ -171,6 +227,52 @@ async function saveProducts(){
     }
   }
   status.textContent = "Productos guardados correctamente.";
+  await loadProducts();
+}
+
+async function addProduct(){
+  const status = document.getElementById("addStatus");
+  status.textContent = "Agregando producto...";
+
+  const type = document.getElementById("new_type").value;
+  let id = cleanId(document.getElementById("new_id").value);
+  const name = document.getElementById("new_name").value.trim();
+  const price = moneyNumber(document.getElementById("new_price").value);
+  const min = moneyNumber(document.getElementById("new_min").value) || 1;
+  const step = moneyNumber(document.getElementById("new_step").value) || 1;
+
+  if(!id || !name || !price){
+    status.textContent = "Completá ID, nombre y precio.";
+    return;
+  }
+
+  if(type === "stickers" && !id.startsWith("stickers_")){
+    id = "stickers_" + min;
+  }
+
+  const payload = {
+    id,
+    name,
+    price,
+    min_qty: min,
+    step_qty: step,
+    active: true
+  };
+
+  const res = await db.from("products").insert(payload);
+  if(res.error){
+    status.textContent = "Error: " + res.error.message;
+    return;
+  }
+
+  document.getElementById("new_id").value = "";
+  document.getElementById("new_name").value = "";
+  document.getElementById("new_price").value = "";
+  document.getElementById("new_min").value = "1";
+  document.getElementById("new_step").value = "1";
+  document.getElementById("new_type").value = "normal";
+
+  status.textContent = "Producto agregado correctamente.";
   await loadProducts();
 }
 
