@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Studio Goen Admin</title>
+<style>
+:root{--bg:#e8dfd2;--paper:#fff7eb;--black:#111;--red:#d94132;--muted:#5e554b;--line:rgba(17,17,17,.14);--green:#25D366}
+*{box-sizing:border-box}
+body{margin:0;background:linear-gradient(180deg,#efe5d7,#e8dfd2 60%,#d8cbb9);color:var(--black);font-family:Arial,Helvetica,sans-serif}
+.wrap{width:min(1050px,calc(100% - 32px));margin:auto}
+header{padding:42px 0 22px}
+h1{font-size:clamp(42px,8vw,82px);line-height:.86;letter-spacing:-.07em;text-transform:uppercase;margin:0 0 12px}
+.lead{font-weight:800;font-size:18px;color:var(--muted);margin:0}
+.card{background:rgba(255,247,235,.85);border:1px solid var(--line);border-radius:24px;padding:22px;box-shadow:0 18px 45px rgba(17,17,17,.12);margin:18px 0}
+.login{max-width:520px;margin:40px auto}
+label{display:block;font-weight:900;text-transform:uppercase;font-size:12px;letter-spacing:.08em;margin:14px 0 7px}
+input{width:100%;height:44px;border:1px solid var(--line);border-radius:12px;padding:0 12px;font-weight:800;background:white;color:var(--black)}
+button{border:none;background:var(--black);color:var(--paper);padding:13px 18px;border-radius:12px;font-weight:950;text-transform:uppercase;cursor:pointer}
+button.secondary{background:transparent;color:var(--black);border:2px solid var(--black)}
+button.green{background:var(--green);color:#07140b}
+.row{display:grid;grid-template-columns:1.2fr .8fr .55fr .55fr .4fr;gap:10px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}
+.row:last-child{border-bottom:0}
+.head{font-size:12px;font-weight:950;color:var(--muted);text-transform:uppercase;letter-spacing:.08em}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}
+.status{margin-top:14px;font-weight:900;color:var(--muted)}
+.hidden{display:none!important}
+.badge{display:inline-flex;align-items:center;padding:8px 12px;border-radius:999px;background:var(--black);color:var(--paper);font-size:12px;font-weight:900;text-transform:uppercase}
+.switch{width:22px;height:22px}
+small{color:var(--muted);font-weight:800}
+@media(max-width:800px){.row{grid-template-columns:1fr}.head{display:none}.grid2{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+<span class="badge">Panel privado</span>
+<h1>Studio Goen Admin</h1>
+<p class="lead">Editá precios, beneficios y promociones sin tocar código.</p>
+</header>
+
+<section class="card login" id="loginCard">
+<h2>Ingresar</h2>
+<label>Email</label>
+<input id="email" type="email" value="brunotaragone2016@gmail.com">
+<label>Contraseña</label>
+<input id="password" type="password" placeholder="Tu contraseña de Supabase">
+<div class="actions"><button onclick="login()">Ingresar</button></div>
+<div class="status" id="loginStatus"></div>
+</section>
+
+<main id="adminArea" class="hidden">
+<section class="card">
+<div style="display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap">
+<h2>Productos</h2>
+<button class="secondary" onclick="logout()">Cerrar sesión</button>
+</div>
+<div class="row head"><div>Producto</div><div>Precio</div><div>Mínimo</div><div>Paso</div><div>Activo</div></div>
+<div id="products"></div>
+<div class="actions">
+<button class="green" onclick="saveProducts()">Guardar productos</button>
+<button class="secondary" onclick="loadAll()">Recargar</button>
+</div>
+<div class="status" id="productsStatus"></div>
+</section>
+
+<section class="card">
+<h2>Beneficios por compra</h2>
+<div class="row head"><div>Beneficio</div><div>Monto mínimo</div><div>Regalo</div><div></div><div>Activo</div></div>
+<div id="benefits"></div>
+<div class="actions"><button class="green" onclick="saveBenefits()">Guardar beneficios</button></div>
+<div class="status" id="benefitsStatus"></div>
+</section>
+
+<section class="card">
+<h2>Promociones</h2>
+<div id="promos"></div>
+<div class="actions"><button class="green" onclick="savePromos()">Guardar promociones</button></div>
+<div class="status" id="promosStatus"></div>
+</section>
+</main>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+const SUPABASE_URL = "https://fojygcedkrsppdtxtylb.supabase.co";
+const SUPABASE_KEY = "sb_publishable_ROSe3WkzvkZ5Vsn932UoBg_IK6t5YZs";
+const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+let productsData = [];
+let benefitsData = [];
+let promosData = [];
+
+function moneyNumber(value){
+  return parseInt(String(value || "0").replace(/[^0-9]/g,""),10) || 0;
+}
+
+async function login(){
+  const email = document.getElementById("email").value.trim();
+  const password = document.getElementById("password").value;
+  const status = document.getElementById("loginStatus");
+  status.textContent = "Ingresando...";
+
+  const res = await db.auth.signInWithPassword({ email, password });
+  if(res.error){
+    status.textContent = "Error: " + res.error.message;
+    return;
+  }
+
+  status.textContent = "Ingreso correcto.";
+  document.getElementById("loginCard").classList.add("hidden");
+  document.getElementById("adminArea").classList.remove("hidden");
+  await loadAll();
+}
+
+async function logout(){
+  await db.auth.signOut();
+  document.getElementById("adminArea").classList.add("hidden");
+  document.getElementById("loginCard").classList.remove("hidden");
+}
+
+async function checkSession(){
+  const res = await db.auth.getSession();
+  if(res.data.session){
+    document.getElementById("loginCard").classList.add("hidden");
+    document.getElementById("adminArea").classList.remove("hidden");
+    await loadAll();
+  }
+}
+
+async function loadAll(){
+  await Promise.all([loadProducts(), loadBenefits(), loadPromos()]);
+}
+
+async function loadProducts(){
+  const res = await db.from("products").select("*").order("id");
+  if(res.error){
+    document.getElementById("productsStatus").textContent = "Error cargando productos: " + res.error.message;
+    return;
+  }
+  productsData = res.data || [];
+  renderProducts();
+}
+
+function renderProducts(){
+  const root = document.getElementById("products");
+  root.innerHTML = "";
+  productsData.forEach(p => {
+    const div = document.createElement("div");
+    div.className = "row";
+    div.innerHTML =
+      '<div><strong>'+p.name+'</strong><br><small>'+p.id+'</small></div>' +
+      '<input type="number" value="'+p.price+'" data-table="products" data-id="'+p.id+'" data-field="price">' +
+      '<input type="number" value="'+p.min_qty+'" data-table="products" data-id="'+p.id+'" data-field="min_qty">' +
+      '<input type="number" value="'+p.step_qty+'" data-table="products" data-id="'+p.id+'" data-field="step_qty">' +
+      '<input class="switch" type="checkbox" '+(p.active ? "checked" : "")+' data-table="products" data-id="'+p.id+'" data-field="active">';
+    root.appendChild(div);
+  });
+}
+
+async function saveProducts(){
+  const status = document.getElementById("productsStatus");
+  status.textContent = "Guardando productos...";
+  const rows = collectRows("products");
+  for(const row of rows){
+    const res = await db.from("products").update(row.values).eq("id", row.id);
+    if(res.error){
+      status.textContent = "Error: " + res.error.message;
+      return;
+    }
+  }
+  status.textContent = "Productos guardados correctamente.";
+  await loadProducts();
+}
+
+async function loadBenefits(){
+  const res = await db.from("benefits").select("*").order("min_total");
+  if(res.error){
+    document.getElementById("benefitsStatus").textContent = "Error cargando beneficios: " + res.error.message;
+    return;
+  }
+  benefitsData = res.data || [];
+  renderBenefits();
+}
+
+function renderBenefits(){
+  const root = document.getElementById("benefits");
+  root.innerHTML = "";
+  benefitsData.forEach(b => {
+    const div = document.createElement("div");
+    div.className = "row";
+    div.innerHTML =
+      '<div><strong>'+b.id+'</strong></div>' +
+      '<input type="number" value="'+b.min_total+'" data-table="benefits" data-id="'+b.id+'" data-field="min_total">' +
+      '<input style="grid-column:span 2" type="text" value="'+b.gift+'" data-table="benefits" data-id="'+b.id+'" data-field="gift">' +
+      '<input class="switch" type="checkbox" '+(b.active ? "checked" : "")+' data-table="benefits" data-id="'+b.id+'" data-field="active">';
+    root.appendChild(div);
+  });
+}
+
+async function saveBenefits(){
+  const status = document.getElementById("benefitsStatus");
+  status.textContent = "Guardando beneficios...";
+  const rows = collectRows("benefits");
+  for(const row of rows){
+    const res = await db.from("benefits").update(row.values).eq("id", row.id);
+    if(res.error){
+      status.textContent = "Error: " + res.error.message;
+      return;
+    }
+  }
+  status.textContent = "Beneficios guardados correctamente.";
+  await loadBenefits();
+}
+
+async function loadPromos(){
+  const res = await db.from("promos").select("*").order("id");
+  if(res.error){
+    document.getElementById("promosStatus").textContent = "Error cargando promos: " + res.error.message;
+    return;
+  }
+  promosData = res.data || [];
+  renderPromos();
+}
+
+function renderPromos(){
+  const root = document.getElementById("promos");
+  root.innerHTML = "";
+  promosData.forEach(p => {
+    const div = document.createElement("div");
+    div.className = "grid2";
+    div.innerHTML =
+      '<div><label>Nombre</label><input type="text" value="'+p.name+'" data-table="promos" data-id="'+p.id+'" data-field="name"></div>' +
+      '<div><label>Producto disparador</label><input type="text" value="'+p.trigger_product+'" data-table="promos" data-id="'+p.id+'" data-field="trigger_product"></div>' +
+      '<div><label>Cantidad mínima</label><input type="number" value="'+p.trigger_qty+'" data-table="promos" data-id="'+p.id+'" data-field="trigger_qty"></div>' +
+      '<div><label>Regalo</label><input type="text" value="'+p.gift+'" data-table="promos" data-id="'+p.id+'" data-field="gift"></div>' +
+      '<div><label>Activa</label><input class="switch" type="checkbox" '+(p.active ? "checked" : "")+' data-table="promos" data-id="'+p.id+'" data-field="active"></div>';
+    root.appendChild(div);
+  });
+}
+
+async function savePromos(){
+  const status = document.getElementById("promosStatus");
+  status.textContent = "Guardando promociones...";
+  const rows = collectRows("promos");
+  for(const row of rows){
+    const res = await db.from("promos").update(row.values).eq("id", row.id);
+    if(res.error){
+      status.textContent = "Error: " + res.error.message;
+      return;
+    }
+  }
+  status.textContent = "Promociones guardadas correctamente.";
+  await loadPromos();
+}
+
+function collectRows(table){
+  const inputs = Array.from(document.querySelectorAll('[data-table="'+table+'"]'));
+  const grouped = {};
+
+  inputs.forEach(input => {
+    const id = input.dataset.id;
+    const field = input.dataset.field;
+    if(!grouped[id]) grouped[id] = {};
+
+    let value;
+    if(input.type === "checkbox") value = input.checked;
+    else if(["price","min_qty","step_qty","min_total","trigger_qty"].includes(field)) value = moneyNumber(input.value);
+    else value = input.value;
+
+    grouped[id][field] = value;
+  });
+
+  return Object.keys(grouped).map(id => ({ id, values: grouped[id] }));
+}
+
+checkSession();
+</script>
+</body>
+</html>
